@@ -2,7 +2,7 @@
 
 **Agentic AI-Powered Security Operations Center (Educational Simulation)**
 
-> **Project Status:** **MVP Complete (Milestones 1–9 implemented, 75/75 tests passing).**  
+> **Project Status:** **MVP + Phase 2 SOC Dashboard Complete (`82/82` tests passing).**
 > All detection, investigation, MCP tool calls, and response actions operate strictly on **synthetic data** inside a safe local simulation. **No real networks, accounts, or files are modified.**
 
 ---
@@ -32,10 +32,13 @@ Modern organizations generate huge volumes of network and security logs every da
   4. **Human Approval Gate** — pauses execution via LangGraph `interrupt()` when containment approval is required.
   5. **Simulated Response Logger** — records approved simulated actions or analyst rejections and compiles a final investigation report.
 - **MCP Server & Client Integration (`src/mcp_tools/`):** Uses the official MCP Python SDK (`mcp==2.3.0` `MCPServer` over `stdio`) and `MicroSOCMCPClient` to expose four controlled tools: `get_alerts`, `get_event_details`, `get_investigation_report`, and `record_simulated_response` (which requires `approved=True` and an explicit action allowlist).
-- **Streamlit SOC Dashboard (`dashboard/`):** Interactive web interface featuring:
-  - **SOC Overview** (total alerts, severity counts, rule-based vs. ML-based breakdown, bar charts)
-  - **Alert Investigation** (filters, selectable alerts table, details, LangGraph investigation trigger, correlated evidence, and threat assessment)
-  - **Human Approval & Responses** (**Approve action** / **Reject action** controls, duplicate-submission protection, and **Simulated Response History**)
+- **Streamlit SOC Dashboard (`dashboard/`, `.streamlit/config.toml`):** Dark cybersecurity interface with six sidebar sections powered by Altair (`6.3.0`, bundled with Streamlit) and live JSONL/LangGraph data:
+  1. **SOC Overview** — KPI cards, Altair severity & Rule-vs-ML charts, and High-Priority Alert Spotlight with one-click investigation handoff.
+  2. **Threat Monitoring & Alert Management** — Search (`alert_id`, `source_ip`, `username`), severity/type filters, Altair activity timeline over real UTC timestamps, top targeted IPs/usernames, and synchronized queue handoff.
+  3. **Incident Investigation** — Incident header cards & severity badges, risk/confidence/priority cards, chronological Altair evidence timeline, correlated events table, and inline approval gate.
+  4. **AI Agent Activity** — Real LangGraph 6-stage workflow trace (`completed`, `pending`, `interrupted`, `failed`), session investigation history, and honest MCP mode/tool telemetry visibility.
+  5. **Human Approval & Simulated Response** — Pending-approval review card, supporting evidence preview, **Approve action** / **Reject action** controls, and duplicate-submission protection.
+  6. **Response History** — Searchable/filterable persisted JSONL audit log of approved simulated responses, cleanly separated from active-session-only rejections.
 
 ---
 
@@ -87,7 +90,7 @@ Verified against [requirements.txt](requirements.txt) and `.venv`:
 - **Machine Learning:** `scikit-learn==1.9.1` (pinned; installs `numpy` and `joblib`)
 - **Agent Orchestration:** `langgraph==1.2.24` (pinned; `StateGraph`, `MemorySaver`, `interrupt`, `Command`)
 - **Tool Protocol:** `mcp==2.3.0` (pinned; official MCP Python SDK, `MCPServer` and `stdio` client)
-- **Dashboard:** `streamlit` (unpinned in `requirements.txt`; `1.67.0` verified in `.venv`)
+- **Dashboard & Charts:** `streamlit` (unpinned in `requirements.txt`; `1.67.0` verified in `.venv`) and `altair` (`6.3.0`, bundled with Streamlit; `pandas` also bundled)
 - **Standard Library:** `unittest`, `json`, `dataclasses`, `pathlib`, `logging`, `datetime`, `uuid`, `random`
 
 ---
@@ -100,11 +103,24 @@ MicroSOC/
 ├── AGENTS.md
 ├── README.md
 ├── requirements.txt
+├── .streamlit/
+│   └── config.toml                  # Dark cybersecurity theme configuration
 ├── config/
 │   └── settings.py                  # Central Path definitions and project constants
 ├── dashboard/
-│   ├── app.py                       # Streamlit SOC UI (Overview, Investigation, Approval & History)
-│   └── helpers.py                   # Dashboard data loaders and LangGraph invocation helpers
+│   ├── app.py                       # Streamlit 6-section SOC UI shell & routing
+│   ├── charts.py                    # Dark-themed Altair chart builders
+│   ├── helpers.py                   # Pure data loaders, analytics, sync, and LangGraph helpers
+│   ├── ui.py                        # Reusable KPI cards, severity/status badges, safety banner
+│   └── views/
+│       ├── __init__.py
+│       ├── agent_activity.py        # AI Agent Activity & LangGraph stage trace view
+│       ├── approval.py              # Human Approval & Simulated Response view + shared panel
+│       ├── history.py               # Response History view (persisted + session-only)
+│       ├── investigation.py         # Incident Investigation view + evidence timeline
+│       ├── monitoring.py            # Threat Monitoring & Alert Management view
+│       ├── overview.py              # SOC Overview view & High-Priority Alert Spotlight
+│       └── scaffolds.py             # Phase 2.1 scaffold helpers
 ├── data/
 │   ├── models/
 │   │   └── isolation_forest.joblib  # Saved Isolation Forest model bundle
@@ -161,7 +177,7 @@ MicroSOC/
 │   └── utils/
 │       ├── __init__.py
 │       └── logger.py                # Terminal + file logger
-└── tests/                           # 13 unittest modules (75 tests total)
+└── tests/                           # 13 unittest modules (82 tests total)
 ```
 
 ---
@@ -212,10 +228,11 @@ This writes `data/raw/security_events.jsonl`, `data/processed/processed_events.j
 ## Sample Demonstration Scenario
 
 1. Launch the dashboard (`.\.venv\Scripts\python.exe -m streamlit run dashboard\app.py`).
-2. Check **SOC Overview** to inspect total alerts, severity counts, and Rule-Based vs. ML-Based counts.
-3. Switch to **Alert Investigation**, locate an available `RULE-001` alert in the alerts table (with default `SyntheticLogGenerator` data, typically `192.168.1.250` targeting `admin`), select it, and click **Investigate Selected Alert**.
-4. Review the correlated failed-login evidence, risk level, confidence, reasoning, and AI-recommended simulated action (typically `simulate_block_ip` for multi-event brute-force findings).
-5. Click **Approve action** to record an approved simulated response in `data/processed/simulated_responses.jsonl`, or select another alert and click **Reject action** to see rejection kept in the active Streamlit session only (`st.session_state`) and never persisted as an approved simulated response.
+2. Start on **SOC Overview** to inspect total/critical/high/ML KPI cards, Altair severity and Rule-vs-ML charts, and the **High-Priority Alert Spotlight**.
+3. Switch to **Threat Monitoring & Alert Management** to explore the UTC activity timeline, top targeted IPs/usernames, and search/filter the queue, then click **Open in Investigation** on an available `RULE-001` alert (with default `SyntheticLogGenerator` data, typically `192.168.1.250` targeting `admin`).
+4. In **Incident Investigation**, review the incident header and click **Investigate Selected Alert** to inspect risk level, confidence, recommended action, reasoning, and the chronological Altair evidence timeline.
+5. Check **AI Agent Activity** to view the live LangGraph stage progression (`Supervisor`, `Triage`, `Investigate`, and `Analyze` marked `COMPLETED`; `Human Approval Gate` marked `INTERRUPTED`).
+6. Open **Human Approval & Simulated Response**, review the pending-approval card, and click **Approve action** (persisted to `data/processed/simulated_responses.jsonl`), or investigate a second alert and click **Reject action** (recorded only in active `st.session_state` under **Response History**, never persisted as approved).
 
 For the full walkthrough, see [docs/demo_guide.md](docs/demo_guide.md).
 
@@ -223,13 +240,13 @@ For the full walkthrough, see [docs/demo_guide.md](docs/demo_guide.md).
 
 ## Test Results
 
-Verified across all 13 test modules in `tests/` using `.\.venv\Scripts\python.exe -B -m unittest discover -s tests -v`:
+Verified across all 13 test modules in `tests/` using `.\.venv\Scripts\python.exe -B -m unittest discover -s tests -q`:
 
-- **Total tests:** `75`
-- **Passed:** `75`
+- **Total tests:** `82`
+- **Passed:** `82`
 - **Failed / Errors:** `0`
 
-Coverage spans schema validation, synthetic generation, JSONL reading/writing, feature extraction, processing pipeline, rule engine, Isolation Forest ML detector, LangGraph foundation/agent logic/human approval, MCP tools/client integration, dashboard helpers, and end-to-end integration tests.
+Coverage spans schema validation, synthetic generation, JSONL reading/writing, feature extraction, processing pipeline, rule engine, Isolation Forest ML detector, LangGraph foundation/agent logic/human approval, MCP tools/client integration, dashboard helpers/analytics/agent traces, and end-to-end integration tests.
 
 ---
 
@@ -237,9 +254,8 @@ Coverage spans schema validation, synthetic generation, JSONL reading/writing, f
 
 - **Synthetic, unlabeled data:** Current synthetic logs cover `login`, `network`, and `file` events (`SQLi` and `XSS` log types are not yet implemented). Because the dataset is unlabeled and Isolation Forest is unsupervised, ML outputs indicate statistical isolation rather than measured real-world detection accuracy.
 - **Deterministic agent logic:** The LangGraph Triage, Investigation, and Threat Analysis agents use deterministic Python correlation and scoring rules; a live LLM API integration is not yet connected.
-- **Storage & checkpointing:** Alerts, features, and simulated responses are stored in local JSONL files, and LangGraph uses in-memory `MemorySaver` checkpoints (meaning paused dashboard approvals reset if the Streamlit server restarts). Persistent **SQLite** storage (`src/database/`) is planned as a future milestone.
+- **Storage, checkpointing & session state:** Alerts, features, and approved simulated responses are stored in local JSONL files, LangGraph uses in-memory `MemorySaver` checkpoints (paused approvals reset on server restart), and rejected dashboard decisions + AI Agent session activity history live only in `st.session_state` (cleared on full page refresh or server restart). Persistent **SQLite** storage (`src/database/`) is planned as a future milestone.
 - **Sequence deep learning:** TensorFlow/Keras LSTM sequence detection is planned for future work and not yet implemented.
-- **Minor UI sync note:** In `dashboard/app.py`, clicking a table row after manually changing the `Selected Alert` dropdown may keep the dropdown's previous selection until synchronized in a future UI polish step.
 
 ---
 

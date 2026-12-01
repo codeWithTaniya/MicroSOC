@@ -54,39 +54,48 @@ Open the local URL printed by Streamlit (typically `http://localhost:8501`).
 
 ### Step A — SOC Overview
 1. Start on the **SOC Overview** view.
-2. Point out the real KPI metrics read from `data/processed/alerts.jsonl`:
-   - **Total Alerts**, **High / Medium / Low / Critical Severity**
-   - **Rule-Based Alerts** vs. **ML-Based Alerts (ML-001)**
-   - Severity Breakdown and Detection Source Breakdown bar charts.
+2. Point out the dark KPI cards read from `data/processed/alerts.jsonl` and `data/processed/simulated_responses.jsonl`:
+   - **Total Alerts**, **Critical Alerts**, **High Alerts**, **ML-Detected Alerts**
+   - **Rule-Based Alerts**, **Medium / Low Alerts**, **Simulated Responses**
+   - Altair **Severity Distribution** bar chart and **Rule-Based vs. ML Detection** donut chart.
+3. Scroll to **High-Priority Alert Spotlight** to show top alerts ranked by severity and recency.
 
-### Step B — Alert Investigation (Selecting an Available `RULE-001` Alert)
-1. In the sidebar, switch to **Alert Investigation**.
-2. Narrow the table using **Filter by Detection Type** (keep `Rule-Based` selected) and **Filter by Severity** (for example `high`, or leave all severities selected).
-3. Inspect the `rule_id`, `source_ip`, and `username` columns in the table to find a **`RULE-001`** (`Consecutive Failed Logins` / brute-force) alert:
+### Step B — Threat Monitoring & Alert Management (Selecting an Available `RULE-001` Alert)
+1. In the sidebar, switch to **Threat Monitoring & Alert Management**.
+2. Point out the **Security Activity Timeline** (Altair line chart built from actual UTC timestamps in `security_events.jsonl` and `alerts.jsonl`), plus **Top Targeted Source IPs** and **Top Targeted Usernames**.
+3. Use **Search Alerts** (by Alert ID, Source IP, or Username) and the **Filter by Severity** / **Filter by Detection Type** controls to locate a **`RULE-001`** (`Brute Force Failed Logins`) alert:
    - With default `SyntheticLogGenerator` output (`python -m src.main`), this alert typically shows `source_ip = 192.168.1.250` and `username = admin`.
-   - If that example IP or username is not present (for example, if you loaded a custom dataset or regenerated events with different parameters), click any available **`RULE-001`** row in the table—or select any available `RULE-001` entry in the **Selected Alert** dropdown. (If no `RULE-001` alert exists in your dataset, select any available `high` or `medium` rule alert such as `RULE-003` or `RULE-004`.)
-4. Click **Investigate Selected Alert**.
-5. Show the LangGraph agent outputs:
-   - **Risk Level**, **Confidence**, and **Recommended Action** (typically `simulate_block_ip` for multi-event brute-force `RULE-001` alerts, or another allowlisted action depending on the correlated findings)
-   - **Investigation Summary** & **Reasoning**
-   - **Observed Findings & Patterns** (e.g., multiple failed login attempts)
-   - **Correlated Events / Evidence** table pulled from `data/raw/security_events.jsonl`
+   - If that example IP or username is not present (for example, if you loaded a custom dataset or regenerated events), click any available **`RULE-001`** row in the queue table—or select it in the synchronized **Selected Queue Alert** dropdown. (If no `RULE-001` alert exists in your dataset, select any available `high` or `medium` rule alert such as `RULE-003` or `RULE-004`.)
+4. Click **Open in Investigation** to hand off directly to **Incident Investigation** with that alert pre-selected.
 
-### Step C — Demonstrate Human Approval
-1. Scroll to the **Human Approval Gate (Simulated Response Only)** section (which displays `PENDING APPROVAL`).
-2. Enter an analyst name (e.g., `soc_analyst`) and an optional note (e.g., `Confirmed brute-force attempts in correlated login logs`).
-3. Click **Approve action**.
-4. Show the **APPROVED (Simulated Only)** confirmation banner and note that the approval buttons disappear immediately to prevent duplicate submissions.
-5. Switch to **Human Approval & Responses** in the sidebar to show the newly persisted entry inside **Simulated Response History** (stored in `data/processed/simulated_responses.jsonl`).
+### Step C — Incident Investigation & AI Agent Activity
+1. Review the **Incident Header** (Alert ID, Severity badge, Detection Type, Source IP, Username) and click **Investigate Selected Alert**.
+2. Show the LangGraph investigation results:
+   - **Risk Level**, **Confidence**, **Priority Tier**, and **Recommended Action** (typically `simulate_block_ip` for multi-event brute-force `RULE-001` findings, or another allowlisted action depending on correlated evidence)
+   - **Recommended Simulated Action & Reasoning** card and **Observed Findings & Patterns**
+   - **Chronological Evidence Timeline** (Altair timestamped plot) and **Correlated Evidence** table pulled from `data/raw/security_events.jsonl`
+3. Switch to **AI Agent Activity** in the sidebar to inspect the live LangGraph stage progression:
+   - `Supervisor`, `Alert Triage`, `Investigation`, and `Threat Analysis` show **`COMPLETED`**
+   - `Human Approval Gate` shows **`INTERRUPTED`** (`Paused at LangGraph interrupt()`)
+   - `Simulated Response Logger` shows **`PENDING`**
+   - Note **MCP Integration Mode** accurately reports `Direct Mode` (`use_mcp=False`) without fabricating stdio tool telemetry, and **Session Investigation Activity History** tracks the active thread.
 
-### Step D — Demonstrate Human Rejection
-1. Return to **Alert Investigation** and choose a second alert (for example, another `RULE-003` or `RULE-004` alert) using the table or **Selected Alert** dropdown.
+### Step D — Human Approval & Simulated Response (Approve Path)
+1. Switch to **Human Approval & Simulated Response** in the sidebar (or use the inline approval panel below the investigation results).
+2. Review the **Pending Approval Review Card** (recommended action, target IP/user, AI reasoning, supporting evidence preview, and the **MANDATORY SAFETY GATE** banner).
+3. Enter an **Analyst Name** (e.g., `soc_analyst`) and **Review Comments (Optional)** (e.g., `Confirmed brute-force attempts in correlated login logs`).
+4. Click **Approve action**.
+5. Show the **APPROVED (SIMULATED)** confirmation badge and updated KPI cards, and note that **AI Agent Activity** now shows `5/5 nodes` completed (`decision = approved`).
+6. Switch to **Response History** in the sidebar to show the newly persisted entry inside **Approved Simulated Responses (Persisted JSONL)** (stored in `data/processed/simulated_responses.jsonl`).
+
+### Step E — Demonstrate Human Rejection & Response History Filtering (Reject Path)
+1. Return to **Incident Investigation** and select a second alert (for example, another `RULE-003` or `RULE-004` alert) using the synchronized table or **Selected Alert** dropdown.
 2. Click **Investigate Selected Alert**.
 3. Click **Reject action** in the Human Approval Gate.
-4. Show the **REJECTED BY ANALYST** status banner (`rejected_by_analyst`, `simulated = False`).
-5. Switch to **Human Approval & Responses** to confirm:
-   - The rejected decision appears only under **Rejected Decisions (Current Session — Not Recorded as Approved)**, which is kept in active Streamlit session state (`st.session_state`) and clears if the session refreshes or restarts.
-   - The rejected action is **never** written to `data/processed/simulated_responses.jsonl` and is never recorded as an approved simulated response.
+4. Show the **REJECTED BY ANALYST** status badge (`rejected_by_analyst`, `simulated = False`).
+5. Switch to **Response History** (and test **Search Response History** / **Filter by Action Type**):
+   - Confirm the rejected decision appears **only** under **Rejected Decisions (Active Session Only)**, which is kept in active Streamlit session memory (`st.session_state`) and may disappear on a full browser refresh or server restart.
+   - Confirm the rejected decision was **never** written to `data/processed/simulated_responses.jsonl` and is never presented as an approved simulated response.
 
 ---
 
@@ -104,4 +113,4 @@ Press `Ctrl+C` to stop it when finished.
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
-Expected result: **`75` tests pass, `0` failures.**
+Expected result: **`82` tests pass, `0` failures.**
