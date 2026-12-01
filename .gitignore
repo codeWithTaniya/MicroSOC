@@ -1,4 +1,7 @@
-﻿# Python virtual environment
+﻿# Application logs
+logs/*.log
+
+# Python virtual environment
 .venv/
 venv/
 
@@ -27,3 +30,5 @@ __pycache__/
 # Operating system
 .DS_Store
 Thumbs.db
+
+data/processed/simulated_responses.jsonl
